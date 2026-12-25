@@ -1,0 +1,44 @@
+name: Reusable Deployment & Infra Quality Gate
+
+on:
+  workflow_call:
+    inputs:
+      paths:
+        type: string
+        default: "."
+      mode:
+        type: string
+        default: "diff"
+      strict:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install shellcheck, actionlint, hadolint, and deploy-lint
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck
+          curl -sSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash | bash -s -- latest /usr/local/bin
+          pip install "git+https://github.com/yehey123/deploy-lint.git@main"
+      - name: Run deploy-lint
+        run: |
+          set -euo pipefail
+          ARGS="check ${{ inputs.paths }} --format github"
+          if [ "${{ inputs.mode }}" = "diff" ] && [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch origin "${{ github.base_ref }}" --depth=1 || true
+            ARGS="$ARGS --diff origin/${{ github.base_ref }}"
+          fi
+          if [ "${{ inputs.strict }}" = "true" ]; then ARGS="$ARGS --strict"; fi
+          deploy-lint $ARGS

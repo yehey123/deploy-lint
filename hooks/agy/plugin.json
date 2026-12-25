@@ -1,0 +1,4 @@
+{
+  "name": "deploy-lint",
+  "description": "deploy-lint PostToolUse quality gate hook."
+}

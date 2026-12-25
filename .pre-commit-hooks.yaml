@@ -1,0 +1,5 @@
+- id: deploy-lint
+  name: deploy-lint quality gate
+  entry: deploy-lint check
+  language: python
+  files: '(Dockerfile.*|docker-compose.*\.ya?ml|\.github/workflows/.*\.ya?ml|nginx.*\.conf|.*\.sh|\.githooks/.*)$'
