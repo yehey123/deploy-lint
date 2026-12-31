@@ -12,11 +12,23 @@ from deploy_lint.core import (
     parse_suppressions,
 )
 from deploy_lint.rules.compose import _check_compose
-from deploy_lint.rules.dockerfile import _check_dockerfile
+from deploy_lint.rules.docker import _check_dockerfile
 from deploy_lint.rules.gha import _check_gha
 from deploy_lint.rules.nginx import _check_nginx
 from deploy_lint.rules.shell import _check_shell
 from deploy_lint.rules.tools import _run_actionlint, _run_shellcheck
+
+_SOURCE_OR_TEXT_SUFFIXES = frozenset(
+    {"py", "pyi", "go", "ts", "tsx", "js", "jsx", "json", "md", "txt", "rst", "toml", "yaml", "yml"}
+)
+
+
+def _is_dockerfile_name(name: str) -> bool:
+    if name == "dockerfile" or name.endswith(".dockerfile"):
+        return True
+    if not name.startswith("dockerfile."):
+        return False
+    return name.rsplit(".", 1)[1] not in _SOURCE_OR_TEXT_SUFFIXES
 
 
 def is_deploy_file(path: Path) -> bool:
@@ -24,9 +36,7 @@ def is_deploy_file(path: Path) -> bool:
     name = path.name.lower()
     posix = path.as_posix().lower()
     return (
-        name == "dockerfile"
-        or name.startswith("dockerfile.")
-        or name.endswith(".dockerfile")
+        _is_dockerfile_name(name)
         or ("docker-compose" in name and name.endswith((".yml", ".yaml")))
         or name in {"compose.yml", "compose.yaml"}
         or name.endswith(".sh")
@@ -39,7 +49,7 @@ def is_deploy_file(path: Path) -> bool:
 def _dispatch_file_checks(path: Path, source: str, *, run_external: bool) -> list[Finding]:
     name = path.name.lower()
     posix = path.as_posix().lower()
-    if name == "dockerfile" or name.startswith("dockerfile.") or name.endswith(".dockerfile"):
+    if _is_dockerfile_name(name):
         return _check_dockerfile(path, source)
     if ("docker-compose" in name or name in {"compose.yml", "compose.yaml"}) and name.endswith(
         (".yml", ".yaml")

@@ -10,7 +10,7 @@ from deploy_lint.rules.dispatch import (
     check_file,
     is_deploy_file,
 )
-from deploy_lint.rules.dockerfile import (
+from deploy_lint.rules.docker import (
     _FLOATING_TAG_RE,
     _MIGRATION_CMD_RE,
     _check_dockerfile,

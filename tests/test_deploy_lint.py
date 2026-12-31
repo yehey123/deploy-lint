@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from deploy_lint.rules import check_file
+from deploy_lint.rules import check_file, is_deploy_file
 
 
 def _rules(tmp_path: Path, rel: str, content: str) -> list[str]:
@@ -12,6 +12,36 @@ def _rules(tmp_path: Path, rel: str, content: str) -> list[str]:
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(content, encoding="utf-8")
     return [f.rule for f in check_file(p, run_external=False)]
+
+
+def test_dockerfile_names_are_classified() -> None:
+    real = [
+        "Dockerfile",
+        "dockerfile",
+        "Dockerfile.dev",
+        "Dockerfile.prod",
+        "api.Dockerfile",
+        "api.dockerfile",
+    ]
+    for name in real:
+        assert is_deploy_file(Path("svc") / name), name
+
+    not_docker = [
+        "dockerfile.py",
+        "dockerfile.md",
+        "dockerfile.go",
+        "dockerfile.ts",
+        "dockerfile.json",
+        "dockerfile_utils.py",
+    ]
+    for name in not_docker:
+        assert not is_deploy_file(Path("src") / name), name
+
+
+def test_python_module_named_dockerfile_gets_no_dockerfile_rules(tmp_path: Path) -> None:
+    source = "FROM python:3.14-slim\nRUN apt-get update && apt-get install -y curl\n"
+    rules = _rules(tmp_path, "src/deploy_lint/rules/dockerfile.py", source)
+    assert not [r for r in rules if r.startswith("DKR")]
 
 
 def test_dockerfile_rules(tmp_path: Path) -> None:
