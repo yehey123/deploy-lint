@@ -36,7 +36,6 @@ warn_unused_configs = true
 testpaths = ["tests"]
 
 [tool.py-lint]
-size_exceptions = ["src/deploy_lint/core.py", "src/deploy_lint/rules.py"]
 layout = "src"
 
 [[tool.py-lint.layers]]
@@ -44,5 +43,13 @@ path_glob = "src/deploy_lint/[!_]*.py"
 forbid_imports = ["deploy_lint.cli"]
 
 [[tool.py-lint.layers]]
-path_glob = "src/deploy_lint/core.py"
+path_glob = "src/deploy_lint/core/*.py"
+forbid_imports = ["deploy_lint.cli"]
+
+[[tool.py-lint.layers]]
+path_glob = "src/deploy_lint/core/*.py"
 forbid_imports = ["deploy_lint.rules"]
+
+[[tool.py-lint.layers]]
+path_glob = "src/deploy_lint/rules/*.py"
+forbid_imports = ["deploy_lint.cli"]
