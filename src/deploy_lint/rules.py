@@ -53,6 +53,53 @@ def is_deploy_file(path: Path) -> bool:
     )
 
 
+def _check_dockerfile_tag(path: Path, idx: int, stripped: str) -> list[Finding]:
+    fm = _FLOATING_TAG_RE.match(stripped)
+    if not fm or "@" in stripped:
+        return []
+    tag = (fm.group("tag") or "latest").lower()
+    if tag in {"latest", "alpine", "slim"} or tag.endswith(("-alpine", "-slim")):
+        msg = f"Floating base image tag `{fm.group('img')}:{tag}`; pin digest or patch"
+        return [
+            Finding(
+                rule="DKR004", severity=Severity.WARNING, path=path, line=idx, col=1, message=msg
+            )
+        ]
+    return []
+
+
+def _check_dockerfile_line(path: Path, idx: int, raw: str) -> list[Finding]:
+    findings: list[Finding] = []
+    stripped = raw.strip()
+    upper = stripped.upper()
+    if (upper.startswith("CMD ") or upper.startswith("ENTRYPOINT ")) and _MIGRATION_CMD_RE.search(
+        stripped
+    ):
+        msg = "DB migration runs in container CMD/ENTRYPOINT (unsafe with >1 replica)"
+        findings.append(
+            Finding(rule="DKR002", severity=Severity.ERROR, path=path, line=idx, col=1, message=msg)
+        )
+    if "--only=production" in stripped:
+        msg = "Deprecated `npm ci --only=production`; use `npm ci --omit=dev`"
+        findings.append(
+            Finding(rule="DKR003", severity=Severity.ERROR, path=path, line=idx, col=1, message=msg)
+        )
+    if upper.startswith("CMD ") and '"npm"' in stripped and '"start"' in stripped:
+        msg = '`CMD ["npm", "start"]` swallows SIGTERM; invoke `node` directly'
+        findings.append(
+            Finding(rule="DKR003", severity=Severity.ERROR, path=path, line=idx, col=1, message=msg)
+        )
+    if "apt-get install" in stripped and "--no-install-recommends" not in stripped:
+        msg = "`apt-get install` without `--no-install-recommends` bloats image"
+        findings.append(
+            Finding(
+                rule="DKR004", severity=Severity.WARNING, path=path, line=idx, col=1, message=msg
+            )
+        )
+    findings.extend(_check_dockerfile_tag(path, idx, stripped))
+    return findings
+
+
 def _check_dockerfile(path: Path, source: str) -> list[Finding]:
     findings: list[Finding] = []
     lines = source.splitlines()
@@ -60,8 +107,7 @@ def _check_dockerfile(path: Path, source: str) -> list[Finding]:
     final_start = from_indices[-1] if from_indices else 0
     final_lines = lines[final_start:]
 
-    has_user = any(ln.strip().upper().startswith("USER ") for ln in final_lines)
-    if from_indices and not has_user:
+    if from_indices and not any(ln.strip().upper().startswith("USER ") for ln in final_lines):
         findings.append(
             Finding(
                 rule="DKR001",
@@ -72,9 +118,9 @@ def _check_dockerfile(path: Path, source: str) -> list[Finding]:
                 message="Final Docker stage has no `USER` directive (container runs as root)",
             )
         )
-
-    has_healthcheck = any(ln.strip().upper().startswith("HEALTHCHECK ") for ln in final_lines)
-    if from_indices and not has_healthcheck:
+    if from_indices and not any(
+        ln.strip().upper().startswith("HEALTHCHECK ") for ln in final_lines
+    ):
         findings.append(
             Finding(
                 rule="DKR005",
@@ -85,75 +131,8 @@ def _check_dockerfile(path: Path, source: str) -> list[Finding]:
                 message="Final Docker stage defines no `HEALTHCHECK`",
             )
         )
-
     for idx, raw in enumerate(lines, start=1):
-        stripped = raw.strip()
-        upper = stripped.upper()
-        if (
-            upper.startswith("CMD ") or upper.startswith("ENTRYPOINT ")
-        ) and _MIGRATION_CMD_RE.search(stripped):
-            findings.append(
-                Finding(
-                    rule="DKR002",
-                    severity=Severity.ERROR,
-                    path=path,
-                    line=idx,
-                    col=1,
-                    message=(
-                        "DB migration runs in container CMD/ENTRYPOINT (unsafe with >1 replica)"
-                    ),
-                )
-            )
-        if "--only=production" in stripped:
-            findings.append(
-                Finding(
-                    rule="DKR003",
-                    severity=Severity.ERROR,
-                    path=path,
-                    line=idx,
-                    col=1,
-                    message="Deprecated `npm ci --only=production`; use `npm ci --omit=dev`",
-                )
-            )
-        if upper.startswith("CMD ") and '"npm"' in stripped and '"start"' in stripped:
-            findings.append(
-                Finding(
-                    rule="DKR003",
-                    severity=Severity.ERROR,
-                    path=path,
-                    line=idx,
-                    col=1,
-                    message='`CMD ["npm", "start"]` swallows SIGTERM; invoke `node` directly',
-                )
-            )
-        if "apt-get install" in stripped and "--no-install-recommends" not in stripped:
-            findings.append(
-                Finding(
-                    rule="DKR004",
-                    severity=Severity.WARNING,
-                    path=path,
-                    line=idx,
-                    col=1,
-                    message="`apt-get install` without `--no-install-recommends` bloats image",
-                )
-            )
-        fm = _FLOATING_TAG_RE.match(stripped)
-        if fm and "@" not in stripped:
-            tag = (fm.group("tag") or "latest").lower()
-            if tag in {"latest", "alpine", "slim"} or tag.endswith(("-alpine", "-slim")):
-                findings.append(
-                    Finding(
-                        rule="DKR004",
-                        severity=Severity.WARNING,
-                        path=path,
-                        line=idx,
-                        col=1,
-                        message=(
-                            f"Floating base image tag `{fm.group('img')}:{tag}`; "
-                            "pin digest or patch"
-                        ),
-                    )
-                )
+        findings.extend(_check_dockerfile_line(path, idx, raw))
     return findings
 
 
@@ -382,6 +361,26 @@ def _run_actionlint(path: Path) -> list[Finding]:
     ]
 
 
+def _dispatch_file_checks(path: Path, source: str, *, run_external: bool) -> list[Finding]:
+    name = path.name.lower()
+    posix = path.as_posix().lower()
+    if name == "dockerfile" or name.startswith("dockerfile.") or name.endswith(".dockerfile"):
+        return _check_dockerfile(path, source)
+    if ("docker-compose" in name or name in {"compose.yml", "compose.yaml"}) and name.endswith(
+        (".yml", ".yaml")
+    ):
+        return _check_compose(path, source)
+    if "nginx" in posix and name.endswith(".conf"):
+        return _check_nginx(path, source)
+    if "/.github/workflows/" in posix and name.endswith((".yml", ".yaml")):
+        out = _check_gha(path, source)
+        return [*out, *_run_actionlint(path)] if run_external else out
+    if name.endswith(".sh") or "/.githooks/" in posix:
+        out = _check_shell(path, source)
+        return [*out, *_run_shellcheck(path)] if run_external else out
+    return []
+
+
 def check_file(path: Path, *, run_external: bool = True) -> list[Finding]:
     """Run all applicable deploy-lint checks on *path*."""
     try:
@@ -402,24 +401,5 @@ def check_file(path: Path, *, run_external: bool = True) -> list[Finding]:
         for ln, msg in malformed
     ]
     findings.extend(check_artifacts(path, source, "HYG001"))
-
-    name = path.name.lower()
-    posix = path.as_posix().lower()
-    if name == "dockerfile" or name.startswith("dockerfile.") or name.endswith(".dockerfile"):
-        findings.extend(_check_dockerfile(path, source))
-    elif ("docker-compose" in name or name in {"compose.yml", "compose.yaml"}) and name.endswith(
-        (".yml", ".yaml")
-    ):
-        findings.extend(_check_compose(path, source))
-    elif "nginx" in posix and name.endswith(".conf"):
-        findings.extend(_check_nginx(path, source))
-    elif "/.github/workflows/" in posix and name.endswith((".yml", ".yaml")):
-        findings.extend(_check_gha(path, source))
-        if run_external:
-            findings.extend(_run_actionlint(path))
-    elif name.endswith(".sh") or "/.githooks/" in posix:
-        findings.extend(_check_shell(path, source))
-        if run_external:
-            findings.extend(_run_shellcheck(path))
-
+    findings.extend(_dispatch_file_checks(path, source, run_external=run_external))
     return filter_suppressed(findings, supps)
