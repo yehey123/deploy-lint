@@ -32,6 +32,11 @@ _GHA_UNTRUSTED_RE = re.compile(
     r"\$\{\{\s*github\.event\.(?:issue|pull_request|comment|review|discussion|head_commit|commits)\."
 )
 _GHA_USES_RE = re.compile(r"^\s*-?\s*uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@([^\s#]+)")
+_GHA_WORKFLOW_CALL_IF_RE = re.compile(
+    r"^\s*if:\s*.*github\.event_name\s*==\s*['\"]workflow_call['\"]"
+)
+_GHA_RUN_RE = re.compile(r"^(\s*)(?:-\s*)?run:\s*(.*)$")
+_GHA_SCALAR_ARGS_RE = re.compile(r'(?<!\w)"\$ARGS"|"\$\{ARGS\}"')
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 _SH_SET_E_RE = re.compile(r"^\s*set\s+-[a-zA-Z]*e")
 
@@ -223,8 +228,8 @@ def _check_nginx(path: Path, source: str) -> list[Finding]:
 def _check_gha(path: Path, source: str) -> list[Finding]:
     findings: list[Finding] = []
     lines = source.splitlines()
-    has_permissions = any(re.match(r"^permissions\s*:", ln) for ln in lines)
-    if not has_permissions:
+    has_workflow_call = "workflow_call:" in source
+    if not any(re.match(r"^permissions\s*:", ln) for ln in lines):
         findings.append(
             Finding(
                 rule="GHA001",
@@ -235,34 +240,94 @@ def _check_gha(path: Path, source: str) -> list[Finding]:
                 message="Workflow missing top-level `permissions:` least-privilege declaration",
             )
         )
+    in_run = False
+    run_indent = 0
     for idx, ln in enumerate(lines, start=1):
-        if _GHA_UNTRUSTED_RE.search(ln):
+        in_run, run_indent, handled = _step_gha_run(path, idx, ln, in_run, run_indent, findings)
+        if not handled:
+            findings.extend(_check_gha_line(path, idx, ln, has_workflow_call))
+    return findings
+
+
+def _step_gha_run(
+    path: Path, idx: int, ln: str, in_run: bool, run_indent: int, findings: list[Finding]
+) -> tuple[bool, int, bool]:
+    if in_run:
+        if not ln.strip():
+            return True, run_indent, True
+        if len(ln) - len(ln.lstrip()) > run_indent:
+            if _GHA_SCALAR_ARGS_RE.search(ln):
+                findings.append(_gha007_finding(path, idx))
+            return True, run_indent, True
+    rm = _GHA_RUN_RE.match(ln)
+    if not rm:
+        return False, 0, False
+    indent = len(rm.group(1))
+    val = rm.group(2).strip()
+    if val.startswith(("|", ">")):
+        return True, indent, False
+    if _GHA_SCALAR_ARGS_RE.search(val):
+        findings.append(_gha007_finding(path, idx))
+    return False, 0, False
+
+
+def _gha007_finding(path: Path, line: int) -> Finding:
+    return Finding(
+        rule="GHA007",
+        severity=Severity.ERROR,
+        path=path,
+        line=line,
+        col=1,
+        message=(
+            'Scalar "$ARGS" passes all CLI flags as one argv token; '
+            'use a Bash array ARGS=(...) and "${ARGS[@]}"'
+        ),
+    )
+
+
+def _check_gha_line(path: Path, idx: int, ln: str, has_workflow_call: bool) -> list[Finding]:
+    findings: list[Finding] = []
+    if _GHA_UNTRUSTED_RE.search(ln):
+        findings.append(
+            Finding(
+                rule="GHA002",
+                severity=Severity.ERROR,
+                path=path,
+                line=idx,
+                col=1,
+                message=(
+                    "Untrusted `github.event.*` expression risks script injection; pass via env"
+                ),
+            )
+        )
+    if has_workflow_call and _GHA_WORKFLOW_CALL_IF_RE.match(ln):
+        findings.append(
+            Finding(
+                rule="GHA006",
+                severity=Severity.ERROR,
+                path=path,
+                line=idx,
+                col=1,
+                message=(
+                    "Reusable workflow job checks github.event_name == 'workflow_call' "
+                    "(false on external PRs); check github.repository instead"
+                ),
+            )
+        )
+    um = _GHA_USES_RE.match(ln)
+    if um:
+        action, ref = um.group(1), um.group(2)
+        if not action.startswith("./") and not _SHA40_RE.match(ref):
             findings.append(
                 Finding(
-                    rule="GHA002",
-                    severity=Severity.ERROR,
+                    rule="GHA003",
+                    severity=Severity.WARNING,
                     path=path,
                     line=idx,
                     col=1,
-                    message=(
-                        "Untrusted `github.event.*` expression risks script injection; pass via env"
-                    ),
+                    message=f"Action `{action}@{ref}` is not pinned to a 40-char commit SHA",
                 )
             )
-        um = _GHA_USES_RE.match(ln)
-        if um:
-            action, ref = um.group(1), um.group(2)
-            if not action.startswith("./") and not _SHA40_RE.match(ref):
-                findings.append(
-                    Finding(
-                        rule="GHA003",
-                        severity=Severity.WARNING,
-                        path=path,
-                        line=idx,
-                        col=1,
-                        message=f"Action `{action}@{ref}` is not pinned to a 40-char commit SHA",
-                    )
-                )
     return findings
 
 
