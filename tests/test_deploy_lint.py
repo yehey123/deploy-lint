@@ -55,3 +55,35 @@ def test_compose_nginx_gha_and_shell(tmp_path: Path) -> None:
 
     sh_bad = '#!/bin/sh\nf=$(mktemp)\necho hi > "$f"\n'
     assert {"SH001", "SH002"} <= set(_rules(tmp_path, "scripts/run.sh", sh_bad))
+
+
+def test_gha006_workflow_call_event_name(tmp_path: Path) -> None:
+    bad = (
+        "permissions:\n  contents: read\non:\n  workflow_call:\n"
+        "jobs:\n  t:\n    if: github.event_name == 'workflow_call'\n"
+        "    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n"
+    )
+    assert "GHA006" in _rules(tmp_path, ".github/workflows/reusable.yml", bad)
+
+    clean = (
+        "permissions:\n  contents: read\non:\n  workflow_call:\n"
+        "jobs:\n  t:\n    if: github.repository != 'org/repo'\n"
+        "    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n"
+    )
+    assert "GHA006" not in _rules(tmp_path, ".github/workflows/reusable.yml", clean)
+
+
+def test_gha007_scalar_args(tmp_path: Path) -> None:
+    bad = (
+        "permissions:\n  contents: read\non: [push]\n"
+        "jobs:\n  t:\n    runs-on: ubuntu-latest\n"
+        '    steps:\n      - run: tool "$ARGS"\n'
+    )
+    assert "GHA007" in _rules(tmp_path, ".github/workflows/ci.yml", bad)
+
+    clean = (
+        "permissions:\n  contents: read\non: [push]\n"
+        "jobs:\n  t:\n    runs-on: ubuntu-latest\n"
+        '    steps:\n      - run: tool "${ARGS[@]}"\n'
+    )
+    assert "GHA007" not in _rules(tmp_path, ".github/workflows/ci.yml", clean)
