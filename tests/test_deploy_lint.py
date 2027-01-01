@@ -85,3 +85,12 @@ def test_compose_nginx_gha_and_shell(tmp_path: Path) -> None:
 
     sh_bad = '#!/bin/sh\nf=$(mktemp)\necho hi > "$f"\n'
     assert {"SH001", "SH002"} <= set(_rules(tmp_path, "scripts/run.sh", sh_bad))
+
+
+def test_shell_repeated_path(tmp_path: Path) -> None:
+    head = 'set -e\nDIR=".agents/tasks"\n'
+    bad = head + "bash -c '\n  P=\"read .agents/tasks/blueprint.md\"\n'\n"
+    assert _rules(tmp_path, "bad.sh", bad) == ["SH003"]
+    good = head + '# .agents/tasks is shared\nP="read $DIR/blueprint.md"\nQ=".agents/tasks-old"\n'
+    assert _rules(tmp_path, "good.sh", good) == []
+    assert _rules(tmp_path, "sub.sh", 'set -e\nT=/tmp\nls "${ROOT}/tmp" "$T"\n') == []
