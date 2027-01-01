@@ -34,3 +34,22 @@ warn_unused_configs = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.py-lint]
+layout = "src"
+
+[[tool.py-lint.layers]]
+path_glob = "src/deploy_lint/[!_]*.py"
+forbid_imports = ["deploy_lint.cli"]
+
+[[tool.py-lint.layers]]
+path_glob = "src/deploy_lint/core/*.py"
+forbid_imports = ["deploy_lint.cli"]
+
+[[tool.py-lint.layers]]
+path_glob = "src/deploy_lint/core/*.py"
+forbid_imports = ["deploy_lint.rules"]
+
+[[tool.py-lint.layers]]
+path_glob = "src/deploy_lint/rules/*.py"
+forbid_imports = ["deploy_lint.cli"]

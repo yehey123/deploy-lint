@@ -1,10 +1,9 @@
-"""CLI entry point for deploy-lint."""
-
 from __future__ import annotations
 
 import argparse
 import sys
 from pathlib import Path
+from typing import Final
 
 from deploy_lint.core import (
     Finding,
@@ -13,11 +12,11 @@ from deploy_lint.core import (
     filter_by_diff,
     format_github,
     format_text,
-    run_hook_io,
+    hook_result,
 )
 from deploy_lint.rules import check_file, is_deploy_file
 
-_EXCLUDE = frozenset(
+_EXCLUDE: Final[frozenset[str]] = frozenset(
     {".git", ".claude", "node_modules", ".venv", "venv", "__pycache__", "dist", "build"}
 )
 
@@ -37,7 +36,6 @@ def _collect_from_target(target: Path, found: set[Path]) -> None:
 
 
 def collect_files(targets: list[Path]) -> list[Path]:
-    """Collect deployment/infra files under *targets*."""
     found: set[Path] = set()
     for t in targets:
         _collect_from_target(t, found)
@@ -76,7 +74,6 @@ def _run_check(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI main."""
     parser = argparse.ArgumentParser(prog="deploy-lint")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -96,12 +93,18 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.cmd == "check":
         return _run_check(args)
-    return run_hook_io(
+    result = hook_result(
+        sys.stdin.read(),
         lambda p: check_file(p, run_external=not args.no_external),
         target=args.target,
         strict=args.strict,
         matcher=is_deploy_file,
     )
+    if result.stdout:
+        print(result.stdout)
+    if result.stderr:
+        print(result.stderr, file=sys.stderr)
+    return result.exit_code
 
 
 if __name__ == "__main__":
