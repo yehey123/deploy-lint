@@ -1,21 +1,22 @@
-"""GitHub Actions workflow policy checks."""
-
 from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Final
 
 from deploy_lint.core import Finding, Severity
 
-_GHA_UNTRUSTED_RE = re.compile(
+_GHA_UNTRUSTED_RE: Final[re.Pattern[str]] = re.compile(
     r"\$\{\{\s*github\.event\.(?:issue|pull_request|comment|review|discussion|head_commit|commits)\."
 )
 
 
-_GHA_USES_RE = re.compile(r"^\s*-?\s*uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@([^\s#]+)")
+_GHA_USES_RE: Final[re.Pattern[str]] = re.compile(
+    r"^\s*-?\s*uses:\s*([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@([^\s#]+)"
+)
 
 
-_SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
+_SHA40_RE: Final[re.Pattern[str]] = re.compile(r"^[0-9a-f]{40}$")
 
 
 def _check_gha(path: Path, source: str) -> list[Finding]:

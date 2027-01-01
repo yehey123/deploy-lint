@@ -1,5 +1,3 @@
-"""Claude Code and Antigravity PostToolUse hook IO."""
-
 from __future__ import annotations
 
 import json
@@ -48,8 +46,6 @@ def _extract_hook_path(payload: dict[str, Any], resolved_target: str) -> Path | 
 
 @dataclass(frozen=True)
 class HookResult:
-    """Exit code plus the text the hook caller must print."""
-
     exit_code: int
     stdout: str = ""
     stderr: str = ""
@@ -63,7 +59,6 @@ def hook_result(
     strict: bool,
     matcher: Callable[[Path], bool],
 ) -> HookResult:
-    """Compute the Claude Code and Antigravity (agy) PostToolUse reply for one payload."""
     text = raw.strip()
     if not text:
         return HookResult(0)

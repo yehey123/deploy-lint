@@ -1,18 +1,17 @@
-"""Compose image and fallback secret policy checks."""
-
 from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Final
 
 from deploy_lint.core import Finding, Severity
 
-_FALLBACK_SECRET_RE = re.compile(
+_FALLBACK_SECRET_RE: Final[re.Pattern[str]] = re.compile(
     r"\$\{[A-Z0-9_]*(?:SECRET|PASSWORD|PASSWD|TOKEN|API_KEY|PRIVATE_KEY)[A-Z0-9_]*:-[^}]+\}"
 )
 
 
-_COMPOSE_IMG_RE = re.compile(r"^\s*image:\s*['\"]?([^\s'\"#]+)['\"]?")
+_COMPOSE_IMG_RE: Final[re.Pattern[str]] = re.compile(r"^\s*image:\s*['\"]?([^\s'\"#]+)['\"]?")
 
 
 def _check_compose(path: Path, source: str) -> list[Finding]:

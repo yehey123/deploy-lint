@@ -1,5 +1,3 @@
-"""Shared finding model, suppressions, reporters, diff filter, and hook IO for deploy-lint."""
-
 from deploy_lint.core.artifacts import (
     _ARTIFACT_RE,
     check_artifacts,

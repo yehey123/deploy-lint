@@ -1,19 +1,18 @@
-"""Dockerfile image tag, migration, and line policy checks."""
-
 from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Final
 
 from deploy_lint.core import Finding, Severity
 
-_FLOATING_TAG_RE = re.compile(
+_FLOATING_TAG_RE: Final[re.Pattern[str]] = re.compile(
     r"^FROM\s+(?:--platform=\S+\s+)?(?P<img>[^\s@]+?)(?::(?P<tag>[^\s]+))?(?:\s+AS\s+\S+)?$",
     re.IGNORECASE,
 )
 
 
-_MIGRATION_CMD_RE = re.compile(
+_MIGRATION_CMD_RE: Final[re.Pattern[str]] = re.compile(
     r"\b(alembic\s+upgrade|migrate\s+up|prisma\s+migrate\s+deploy|manage\.py\s+migrate)\b",
     re.IGNORECASE,
 )

@@ -1,9 +1,8 @@
-"""Tests for deploy-lint rules."""
-
 from __future__ import annotations
 
 from pathlib import Path
 
+from deploy_lint.core import Finding, Severity, filter_by_diff
 from deploy_lint.rules import check_file, is_deploy_file
 
 
@@ -94,3 +93,23 @@ def test_shell_repeated_path(tmp_path: Path) -> None:
     good = head + '# .agents/tasks is shared\nP="read $DIR/blueprint.md"\nQ=".agents/tasks-old"\n'
     assert _rules(tmp_path, "good.sh", good) == []
     assert _rules(tmp_path, "sub.sh", 'set -e\nT=/tmp\nls "${ROOT}/tmp" "$T"\n') == []
+
+
+def test_filter_by_diff_keeps_file_level_findings(tmp_path: Path) -> None:
+    changed_file = (tmp_path / "Dockerfile").resolve()
+    unchanged_file = (tmp_path / "other" / "Dockerfile").resolve()
+    changed = {changed_file: {5}}
+
+    def finding(path: Path, line: int, rule: str) -> Finding:
+        return Finding(rule=rule, severity=Severity.ERROR, path=path, line=line, col=1, message="m")
+
+    findings = [
+        finding(changed_file, 1, "FILE"),
+        finding(changed_file, 3, "UNCHANGED_LINE"),
+        finding(changed_file, 5, "CHANGED_LINE"),
+        finding(unchanged_file, 1, "UNCHANGED_FILE"),
+    ]
+
+    kept = filter_by_diff(findings, changed)
+
+    assert [f.rule for f in kept] == ["FILE", "CHANGED_LINE"]

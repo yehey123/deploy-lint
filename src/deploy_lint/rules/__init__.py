@@ -1,5 +1,3 @@
-"""Static policy checks + optional specialist tool runners for deploy-lint."""
-
 from deploy_lint.rules.compose import (
     _COMPOSE_IMG_RE,
     _FALLBACK_SECRET_RE,

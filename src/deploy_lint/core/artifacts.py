@@ -1,19 +1,17 @@
-"""Leftover merge and AI edit marker detection."""
-
 from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Final
 
 from deploy_lint.core.models import Finding, Severity
 
-_ARTIFACT_RE = re.compile(
+_ARTIFACT_RE: Final[re.Pattern[str]] = re.compile(
     r"^<{7}( |$)|^>{7}( |$)|<{4,} *SEARCH|-{4,} *SEARCH|\+{3,} *REPLACE|>{4,}\+{2,}"
 )
 
 
 def check_artifacts(path: Path, source: str, rule_id: str) -> list[Finding]:
-    """Flag leftover merge/AI edit markers."""
     return [
         Finding(
             rule=rule_id,

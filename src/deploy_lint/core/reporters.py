@@ -1,5 +1,3 @@
-"""Text and GitHub annotation reporters."""
-
 from __future__ import annotations
 
 from pathlib import Path

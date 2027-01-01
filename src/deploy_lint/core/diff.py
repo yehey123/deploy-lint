@@ -1,14 +1,13 @@
-"""Git diff parsing and filtering of findings to changed lines."""
-
 from __future__ import annotations
 
 import re
 import subprocess
 from pathlib import Path
+from typing import Final
 
 from deploy_lint.core.models import Finding
 
-_HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+_HUNK_RE: Final[re.Pattern[str]] = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 
 def _run_git_diff(repo_root: Path, base_ref: str) -> str:
@@ -26,7 +25,6 @@ def _run_git_diff(repo_root: Path, base_ref: str) -> str:
 
 
 def changed_lines_from_git(repo_root: Path, base_ref: str) -> dict[Path, set[int]]:
-    """Return mapping of resolved changed files to added line numbers."""
     stdout = _run_git_diff(repo_root, base_ref)
     result: dict[Path, set[int]] = {}
     current: Path | None = None
@@ -46,7 +44,6 @@ def changed_lines_from_git(repo_root: Path, base_ref: str) -> dict[Path, set[int
 
 
 def filter_by_diff(findings: list[Finding], changed: dict[Path, set[int]]) -> list[Finding]:
-    """Keep findings whose line is inside a changed diff hunk (or file-level line <= 1)."""
     out: list[Finding] = []
     for f in findings:
         resolved = f.path.resolve()

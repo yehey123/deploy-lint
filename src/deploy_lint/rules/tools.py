@@ -1,5 +1,3 @@
-"""Specialist tool runners for shellcheck and actionlint."""
-
 from __future__ import annotations
 
 import json

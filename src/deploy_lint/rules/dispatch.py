@@ -1,8 +1,7 @@
-"""File classification and check dispatch."""
-
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Final
 
 from deploy_lint.core import (
     Finding,
@@ -18,7 +17,7 @@ from deploy_lint.rules.nginx import _check_nginx
 from deploy_lint.rules.shell import _check_shell
 from deploy_lint.rules.tools import _run_actionlint, _run_shellcheck
 
-_SOURCE_OR_TEXT_SUFFIXES = frozenset(
+_SOURCE_OR_TEXT_SUFFIXES: Final[frozenset[str]] = frozenset(
     {"py", "pyi", "go", "ts", "tsx", "js", "jsx", "json", "md", "txt", "rst", "toml", "yaml", "yml"}
 )
 
@@ -32,7 +31,6 @@ def _is_dockerfile_name(name: str) -> bool:
 
 
 def is_deploy_file(path: Path) -> bool:
-    """Return True if path is a Dockerfile, Compose, Nginx, GHA workflow, or shell script."""
     name = path.name.lower()
     posix = path.as_posix().lower()
     return (
@@ -67,7 +65,6 @@ def _dispatch_file_checks(path: Path, source: str, *, run_external: bool) -> lis
 
 
 def check_file(path: Path, *, run_external: bool = True) -> list[Finding]:
-    """Run all applicable deploy-lint checks on *path*."""
     try:
         source = path.read_text(encoding="utf-8")
     except OSError:

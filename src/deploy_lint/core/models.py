@@ -1,5 +1,3 @@
-"""Finding and Severity models for lint findings."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -8,16 +6,12 @@ from pathlib import Path
 
 
 class Severity(StrEnum):
-    """Severity level for deploy-lint findings."""
-
     ERROR = "error"
     WARNING = "warning"
 
 
 @dataclass(frozen=True)
 class Finding:
-    """A single lint finding."""
-
     rule: str
     severity: Severity
     path: Path

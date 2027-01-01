@@ -1,14 +1,13 @@
-"""Shell script policy checks."""
-
 from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Final
 
 from deploy_lint.core import Finding, Severity
 
-_SH_SET_E_RE = re.compile(r"^\s*set\s+-[a-zA-Z]*e")
-_SH_PATH_VAR_RE = re.compile(
+_SH_SET_E_RE: Final[re.Pattern[str]] = re.compile(r"^\s*set\s+-[a-zA-Z]*e")
+_SH_PATH_VAR_RE: Final[re.Pattern[str]] = re.compile(
     r"""^\s*(?:(?:export|readonly)\s+)?(\w+)=(["']?)"""
     r"""([^\s"'$`;|&()]*/[^\s"'$`;|&()]+)\2\s*$"""
 )

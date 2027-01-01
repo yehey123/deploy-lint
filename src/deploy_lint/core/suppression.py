@@ -1,22 +1,22 @@
-"""Inline suppression directive parsing and filtering."""
-
 from __future__ import annotations
 
 import re
+from typing import Final
 
 from deploy_lint.core.models import Finding
 
-_SUPP_PREFIX = re.compile(r"(?:#|//)\s*deploy-lint:\s*ignore\b", re.IGNORECASE)
+_SUPP_PREFIX: Final[re.Pattern[str]] = re.compile(
+    r"(?:#|//)\s*deploy-lint:\s*ignore\b", re.IGNORECASE
+)
 
 
-_SUPP_FULL = re.compile(
+_SUPP_FULL: Final[re.Pattern[str]] = re.compile(
     r"(?:#|//)\s*deploy-lint:\s*ignore\s*\[\s*([^\]]*)\s*\]\s*--\s*(.+)$",
     re.IGNORECASE,
 )
 
 
 def parse_suppressions(source: str) -> tuple[dict[int, frozenset[str]], list[tuple[int, str]]]:
-    """Parse inline `deploy-lint: ignore[RULE1,RULE2] -- reason` directives."""
     valid: dict[int, frozenset[str]] = {}
     malformed: list[tuple[int, str]] = []
     for idx, line in enumerate(source.splitlines(), start=1):
@@ -41,5 +41,4 @@ def filter_suppressed(
     findings: list[Finding],
     suppressions: dict[int, frozenset[str]],
 ) -> list[Finding]:
-    """Drop findings suppressed on their line."""
     return [f for f in findings if f.rule.upper() not in suppressions.get(f.line, frozenset())]
